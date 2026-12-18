@@ -1,9 +1,3 @@
---==================================================
--- TRIBE SURVIVAL HUB V1.17
--- ROBLOX STUDIO - LOCALSCRIPT
--- StarterPlayer > StarterPlayerScripts
---==================================================
-
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
@@ -13,20 +7,16 @@ local TweenService = game:GetService("TweenService")
 local LP = Players.LocalPlayer
 local PG = LP:WaitForChild("PlayerGui")
 
---==================================================
--- SETTINGS
---==================================================
-
 local ESP = false
 local ESP_MAX = 3
 
 local AUTO_EAT = false
-local FOOD_NAMES = {"apple", "cake", "pizza", "bambo"} -- "bambo" khớp cả "bamboo"
+local FOOD_NAMES = {"apple", "cake", "pizza", "bambo"}
 local EAT_DELAY = 0
-local HP_DEFAULT = 100 -- mức máu tối đa khi hồi sinh
-local HP_CAP = 125 -- máu tối đa có thể đạt
-local EAT_BELOW = 125 -- dự phòng, ngưỡng thực tế theo MaxHealth
-local EAT_SKIP = 1 -- còn 1 máu thì bỏ qua, không ăn
+local HP_DEFAULT = 100
+local HP_CAP = 125
+local EAT_BELOW = 125
+local EAT_SKIP = 1
 
 local AIM = false
 local AIM_DISTANCE = 60
@@ -42,13 +32,9 @@ local ANTI_SLOW = false
 local ANTI_SLOW_SPEED = 20
 
 local TEST_CAMERA = false
-local Show -- nút mở lại menu
+local Show
 local FULL_BRIGHT = false
 local NO_FOG = false
-
---==================================================
--- CHARACTER
---==================================================
 
 local Character, Humanoid, Root
 local OldWalkSpeed, OldAutoRotate
@@ -70,7 +56,7 @@ local function SetupCharacter(char)
 	OldAutoRotate = hum.AutoRotate
 end
 
-local OnRespawn -- test camera gán hàm này
+local OnRespawn
 
 LP.CharacterAdded:Connect(function(char)
 	task.spawn(function()
@@ -88,10 +74,6 @@ local function Alive()
 	return Humanoid and Root and Root.Parent and Humanoid.Health > 0
 end
 
---==================================================
--- GUI (GIỮ NGUYÊN BẢN GỐC)
---==================================================
-
 for _, name in ipairs({"TribeSurvivalHub", "TribePlayerWarning", "MobileCamera3DGui", "AntiWaterV2"}) do
 	local old = PG:FindFirstChild(name)
 	if old then old:Destroy() end
@@ -104,10 +86,6 @@ Gui.IgnoreGuiInset = true
 Gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 Gui.Parent = PG
 
---==================================================
--- MAIN
---==================================================
-
 local Main = Instance.new("Frame")
 Main.Name = "Main"
 Main.Size = UDim2.fromOffset(430,370)
@@ -117,7 +95,6 @@ Main.BorderSizePixel = 0
 Main.Active = true
 Main.Parent = Gui
 
--- Animation scale: pop-in / pop-out
 local MainScale = Instance.new("UIScale")
 MainScale.Scale = 0.94
 MainScale.Parent = Main
@@ -131,7 +108,6 @@ local function PlayTween(object, info, properties)
     return tween
 end
 
--- Press-and-hold feedback: gently shrink the button and brighten its border.
 local PRESS_TWEEN = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local RELEASE_TWEEN = TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local function AddPressAnimation(button)
@@ -198,10 +174,6 @@ HeaderLine.BackgroundTransparency = 0.35
 HeaderLine.BorderSizePixel = 0
 HeaderLine.Parent = Main
 
---==================================================
--- TITLE
---==================================================
-
 local Title = Instance.new("TextLabel")
 Title.Size = UDim2.new(1,-80,0,21)
 Title.Position = UDim2.fromOffset(12,0)
@@ -224,10 +196,6 @@ Subtitle.TextSize = 8
 Subtitle.TextXAlignment = Enum.TextXAlignment.Left
 Subtitle.Parent = Main
 
---==================================================
--- HIDE
---==================================================
-
 local Hide = Instance.new("TextButton")
 Hide.Size = UDim2.fromOffset(30,28)
 Hide.Position = UDim2.new(1,-36,0,4)
@@ -243,10 +211,6 @@ local HideCorner = Instance.new("UICorner")
 HideCorner.CornerRadius = UDim.new(0,9)
 HideCorner.Parent = Hide
 AddPressAnimation(Hide)
-
---==================================================
--- SIDEBAR
---==================================================
 
 local Sidebar = Instance.new("Frame")
 Sidebar.Size = UDim2.new(0,108,1,-50)
@@ -264,10 +228,6 @@ SidebarStroke.Thickness = 1
 SidebarStroke.Parent = Sidebar
 SidebarCorner.Parent = Sidebar
 
---==================================================
--- CONTENT
---==================================================
-
 local Content = Instance.new("Frame")
 Content.Size = UDim2.new(1,-128,1,-50)
 Content.Position = UDim2.fromOffset(120,43)
@@ -284,10 +244,6 @@ ContentStroke.Transparency = 0.5
 ContentStroke.Thickness = 1
 ContentStroke.Parent = Content
 ContentCorner.Parent = Content
-
---==================================================
--- PAGE SYSTEM
---==================================================
 
 local Pages = {}
 
@@ -310,10 +266,6 @@ local AimPage = CreatePage("AIM")
 local SpeedPage = CreatePage("SPEED")
 local AntiPage = CreatePage("ANTI")
 local MiscPage = CreatePage("MISC")
-
---==================================================
--- SIDEBAR BUTTON
---==================================================
 
 local SidebarButtons = {}
 
@@ -350,10 +302,6 @@ local SpeedTab = CreateSideButton("SPEED",77)
 local AntiTab = CreateSideButton("ANTI",113)
 local MiscTab = CreateSideButton("MISC",149)
 
---==================================================
--- TAB SWITCH
---==================================================
-
 local CurrentTab = nil
 local TabAnimating = false
 local function OpenTab(name)
@@ -388,10 +336,6 @@ AimTab.MouseButton1Click:Connect(function() OpenTab("AIM") end)
 SpeedTab.MouseButton1Click:Connect(function() OpenTab("SPEED") end)
 AntiTab.MouseButton1Click:Connect(function() OpenTab("ANTI") end)
 MiscTab.MouseButton1Click:Connect(function() OpenTab("MISC") end)
-
---==================================================
--- HELPERS
---==================================================
 
 local function PageTitle(parent,text)
 	local Label = Instance.new("TextLabel")
@@ -476,10 +420,6 @@ PageTitle(SpeedPage,"SPEED")
 PageTitle(AntiPage,"ANTI")
 PageTitle(MiscPage,"MISC")
 
---==================================================
--- MAIN: ESP (CHỈ NGƯỜI CHƠI)
---==================================================
-
 Toggle(MainPage, "ESP", 45, function(on) ESP = on end)
 
 local Pool = {}
@@ -506,7 +446,6 @@ for i = 1, ESP_MAX do
 	Pool[i] = {Line = line, Text = text}
 end
 
--- quét người chơi 10 lần/giây, ESP và AIM dùng chung kết quả
 local Nearby = {}
 
 task.spawn(function()
@@ -531,7 +470,6 @@ end)
 local espShown = false
 
 RunService.RenderStepped:Connect(function()
-	-- ESP tắt thì không làm gì
 	if not ESP and not espShown then return end
 	espShown = ESP
 
@@ -568,10 +506,6 @@ RunService.RenderStepped:Connect(function()
 	end
 end)
 
---==================================================
--- MAIN: AUTO EAT
---==================================================
-
 Toggle(MainPage, "ĂN TỰ ĐỘNG", 85, function(on) AUTO_EAT = on end)
 local EatInfo = InfoLabel(MainPage, "Apple, Cake, Pizza, Bamboo\nĂn khi máu dưới " .. HP_CAP, 125, 35)
 local EAT_IDLE_TEXT = "Apple, Cake, Pizza, Bamboo\nĂn khi máu dưới " .. HP_CAP
@@ -580,7 +514,6 @@ local function SetEatInfo(text)
 	if EatInfo.Text ~= text then EatInfo.Text = text end
 end
 
--- trả về thứ hạng ưu tiên của món (theo thứ tự FOOD_NAMES), nil nếu không phải đồ ăn
 local function FoodRank(obj)
 	if not obj:IsA("Tool") then return nil end
 	local n = obj.Name:lower()
@@ -594,7 +527,6 @@ local function IsFood(obj)
 	return FoodRank(obj) ~= nil
 end
 
--- ưu tiên món đang cầm trên tay, sau đó theo thứ tự FOOD_NAMES
 local function FindFood()
 	local containers = {}
 	if Character then table.insert(containers, Character) end
@@ -617,7 +549,6 @@ local function FindFood()
 	return best
 end
 
--- dùng đúng cơ chế của món ăn (MobileEat), không có thì Activate
 local function UseFood(food)
 	local scripts = food:FindFirstChild("FoodScripts")
 	local mobile = scripts and scripts:FindFirstChild("MobileEat")
@@ -629,7 +560,7 @@ local function UseFood(food)
 end
 
 task.spawn(function()
-	local previous, eatingHum -- công cụ đang cầm trước khi ăn
+	local previous, eatingHum
 	while Gui.Parent do
 		local needEat = AUTO_EAT and Alive()
 			and Humanoid.Health < math.min(Humanoid.MaxHealth, HP_CAP) and Humanoid.Health > EAT_SKIP
@@ -661,7 +592,6 @@ task.spawn(function()
 			end
 
 			if eatingHum then
-				-- ăn xong thì cầm lại công cụ cũ (hoặc cất đồ ăn nếu trước đó tay không)
 				if eatingHum == Humanoid and Alive() then
 					if previous and previous.Parent and not IsFood(previous) then
 						eatingHum:EquipTool(previous)
@@ -677,8 +607,6 @@ task.spawn(function()
 	end
 end)
 
--- THEO DÕI MÁU: mặc định 100, tối đa 125; phát hiện máu tăng/giảm
---==================================================
 local hpLastHum, hpLast
 
 task.spawn(function()
@@ -686,16 +614,13 @@ task.spawn(function()
 		local hum = Alive() and Humanoid
 		if hum then
 			if hum ~= hpLastHum then
-				-- nhân vật mới (hồi sinh): đặt lại mức tối đa về 100
 				pcall(function() hum.MaxHealth = HP_DEFAULT end)
 				hpLastHum, hpLast = hum, hum.Health
 			end
 			local now = hum.Health
 			if now < hpLast then
-				-- máu vừa giảm
 				SetEatInfo(string.format("Mất %d máu\nMáu: %d/%d", math.floor(hpLast - now), math.floor(now), math.min(math.floor(hum.MaxHealth), HP_CAP)))
 			elseif now > hpLast then
-				-- máu vừa tăng
 				SetEatInfo(string.format("Hồi %d máu\nMáu: %d/%d", math.floor(now - hpLast), math.floor(now), math.min(math.floor(hum.MaxHealth), HP_CAP)))
 			end
 			hpLast = now
@@ -703,10 +628,6 @@ task.spawn(function()
 		task.wait(0.1)
 	end
 end)
-
---==================================================
--- MAIN: LƯỚT (DỊCH CHUYỂN PHÍA TRƯỚC)
---==================================================
 
 local DASH_TP = false
 local TP_DISTANCE = 5
@@ -735,7 +656,6 @@ SmallDash.MouseButton1Down:Connect(function()
 end)
 
 SmallDash.MouseButton1Click:Connect(function()
-	-- vừa kéo nút thì không lướt
 	if pressedAt and (SmallDash.AbsolutePosition - pressedAt).Magnitude > 8 then return end
 	if not DASH_TP or not tpReady or not Alive() then return end
 
@@ -805,10 +725,6 @@ UIS.InputEnded:Connect(function(input)
 	end
 end)
 
---==================================================
--- AIM
---==================================================
-
 Toggle(AimPage, "AIM", 45, function(on)
 	AIM = on
 	if Humanoid then
@@ -855,7 +771,6 @@ AIMKnob.Parent = AIMSlider
 local AIKC = Instance.new("UICorner")
 AIKC.CornerRadius = UDim.new(0,8)
 AIKC.Parent = AIMKnob
-
 
 local sliderInput
 
@@ -906,10 +821,6 @@ RunService.RenderStepped:Connect(function()
 	end
 end)
 
---==================================================
--- SPEED BOOST: MỖI 0.4s LƯỚT 8 STUD BẰNG VẬN TỐC
---==================================================
-
 local SetSpeed = Toggle(SpeedPage, "SPEED BOOST", 45, function(on)
 	SPEED_BOOST = on
 	if not on then DashLeft = 0 end
@@ -929,10 +840,6 @@ task.spawn(function()
 		task.wait(DASH_INTERVAL)
 	end
 end)
-
---==================================================
--- MOVEMENT (SPEED BOOST + ANTI SLOW)
---==================================================
 
 local function SetHorizontalVelocity(v)
 	Root.AssemblyLinearVelocity = Vector3.new(v.X, Root.AssemblyLinearVelocity.Y, v.Z)
@@ -955,10 +862,6 @@ RunService.Stepped:Connect(function(_, dt)
 		SetHorizontalVelocity(Humanoid.MoveDirection.Unit * ANTI_SLOW_SPEED)
 	end
 end)
-
---==================================================
--- ANTI WATER V2
---==================================================
 
 local Rivers = {}
 local RiverConnection
@@ -1023,10 +926,6 @@ Toggle(AntiPage, "ANTI WATER V2", 45, function(on)
 	end
 end)
 
---==================================================
--- ANTI SLOW (SPEED + VẬN TỐC LUÔN 20)
---==================================================
-
 Toggle(AntiPage, "ANTI SLOW (SPEED 20)", 85, function(on)
 	ANTI_SLOW = on
 	if Humanoid then
@@ -1037,10 +936,6 @@ Toggle(AntiPage, "ANTI SLOW (SPEED 20)", 85, function(on)
 		end
 	end
 end)
-
---==================================================
--- TEST CAMERA
---==================================================
 
 local Distance, MinDistance, MaxDistance = 12, 3, 60
 local Yaw, Pitch = 0, math.rad(-15)
@@ -1062,7 +957,6 @@ local function StopTestCamera()
 	local cam = workspace.CurrentCamera
 	if not cam then return end
 
-	-- lấy Humanoid mới nhất (biến Humanoid có thể đã cũ sau khi respawn)
 	local char = LP.Character
 	local hum = (Humanoid and Humanoid.Parent and Humanoid) or (char and char:FindFirstChildOfClass("Humanoid"))
 
@@ -1087,7 +981,6 @@ local function SetTestCamera(on)
 		end
 		OldFov = cam and cam.FieldOfView or 70
 
-		-- CHỈ xoá camera workspace khi BẬT: tạo camera mới rồi xoá camera cũ
 		local oldCam = workspace.CurrentCamera
 		local newCam = Instance.new("Camera")
 		newCam.Name = "Camera"
@@ -1100,7 +993,6 @@ local function SetTestCamera(on)
 		end
 
 		RunService:BindToRenderStep("MobileCamera3D", Enum.RenderPriority.Camera.Value + 1, function()
-			-- tự gỡ nếu đã tắt, tránh camera bị kẹt
 			if not TEST_CAMERA then
 				pcall(function() RunService:UnbindFromRenderStep("MobileCamera3D") end)
 				return
@@ -1111,7 +1003,6 @@ local function SetTestCamera(on)
 			c.CFrame = CFrame.lookAt(Focus + offset, Focus)
 		end)
 
-		-- luôn đi theo nhân vật, cập nhật mỗi 0.1 giây
 		task.spawn(function()
 			while TEST_CAMERA and FollowToken == myToken and Gui.Parent do
 				if Root and Root.Parent then
@@ -1122,7 +1013,6 @@ local function SetTestCamera(on)
 		end)
 	else
 		StopTestCamera()
-		-- khôi phục lại lần nữa sau 1 khung hình phòng khi script camera của game ghi đè
 		task.defer(StopTestCamera)
 		task.delay(0.2, function()
 			if not TEST_CAMERA then StopTestCamera() end
@@ -1180,10 +1070,6 @@ end)
 
 Toggle(MiscPage, "TEST CAMERA", 45, SetTestCamera)
 
---==================================================
--- FULL BRIGHTNESS + NO FOG
---==================================================
-
 local BrightValues = {
 	Brightness = 1.5,
 	ClockTime = 14,
@@ -1222,7 +1108,6 @@ local function ApplyBright()
 		pcall(Override, BrightBackup, Lighting, property, value)
 	end
 
-	-- làm sáng các hiệu ứng màu của game (thường làm map tối/xám)
 	for _, obj in ipairs(Lighting:GetDescendants()) do
 		if obj:IsA("ColorCorrectionEffect") and obj ~= BrightFx then
 			Override(BrightBackup, obj, "Brightness", 0.1)
@@ -1230,7 +1115,6 @@ local function ApplyBright()
 		end
 	end
 
-	-- hiệu ứng tăng sáng riêng
 	if not BrightFx or not BrightFx.Parent then
 		BrightFx = Instance.new("ColorCorrectionEffect")
 		BrightFx.Name = "TribeBright"
@@ -1240,7 +1124,6 @@ local function ApplyBright()
 		BrightFx.Parent = Lighting
 	end
 
-	-- đèn quanh người chơi để chỗ hầm/hang/trong nhà cũng sáng
 	local char = LP and LP.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if root and (not BrightLight or BrightLight.Parent ~= root) then
@@ -1279,7 +1162,6 @@ end
 local function ApplyNoFog()
 	Override(FogBackup, Lighting, "FogStart", 1e8)
 	Override(FogBackup, Lighting, "FogEnd", 1e8)
-	-- Atmosphere / blur / depth-of-field ở mọi nơi (Lighting, Terrain, Camera)
 	ClearFogIn(Lighting)
 	ClearFogIn(workspace.CurrentCamera)
 	ClearFogIn(workspace:FindFirstChildOfClass("Terrain"))
@@ -1295,7 +1177,6 @@ Toggle(MiscPage, "NO FOG", 125, function(on)
 	if on then ApplyNoFog() else Restore(FogBackup) end
 end)
 
--- game có chu kỳ ngày đêm sẽ ghi đè, nên áp dụng lại
 task.spawn(function()
 	while Gui.Parent do
 		if FULL_BRIGHT then ApplyBright() end
@@ -1303,10 +1184,6 @@ task.spawn(function()
 		task.wait(0.5)
 	end
 end)
-
---==================================================
--- HIDE / SHOW (GỐC)
---==================================================
 
 Show = Instance.new("TextButton")
 Show.Size = UDim2.fromOffset(48,48)
@@ -1356,11 +1233,6 @@ Show.MouseButton1Click:Connect(function()
     PlayTween(MainScale, OPEN_TWEEN, {Scale = 1})
     PlayTween(MainStroke, OPEN_TWEEN, {Transparency = 0.08})
 end)
-
-
---==================================================
--- DRAG
---==================================================
 
 local function Drag(frame)
 	local active = false
@@ -1413,11 +1285,6 @@ OpenTab("MAIN")
 MainScale.Scale = 0.88
 PlayTween(MainScale, OPEN_TWEEN, {Scale = 1})
 
---==================================================
--- UI MICRO-ANIMATIONS
---==================================================
-
--- Subtle hover/press feedback for interactive buttons.
 local function AddButtonMotion(button)
     if not button:IsA("TextButton") or button == Hide or button == Show then return end
     local baseSize = button.Size
