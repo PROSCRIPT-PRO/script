@@ -22,8 +22,10 @@ local ESP_MAX = 3
 
 local AUTO_EAT = false
 local FOOD_NAMES = {"apple", "cake", "pizza", "bambo"} -- "bambo" khớp cả "bamboo"
-local EAT_DELAY = 0.05
-local EAT_BELOW = 100 -- chỉ ăn khi máu dưới mức này
+local EAT_DELAY = 0
+local HP_DEFAULT = 100 -- mức máu tối đa khi hồi sinh
+local HP_CAP = 125 -- máu tối đa có thể đạt
+local EAT_BELOW = 125 -- dự phòng, ngưỡng thực tế theo MaxHealth
 local EAT_SKIP = 1 -- còn 1 máu thì bỏ qua, không ăn
 
 local AIM = false
@@ -31,8 +33,8 @@ local AIM_DISTANCE = 60
 local AIM_MIN, AIM_MAX = 1, 60
 
 local SPEED_BOOST = false
-local DASH_INTERVAL = 0.8
-local DASH_DISTANCE = 5
+local DASH_INTERVAL = 0.4
+local DASH_DISTANCE = 8
 local DASH_TIME = 0.1
 
 local ANTI_WATER = false
@@ -571,8 +573,8 @@ end)
 --==================================================
 
 Toggle(MainPage, "ĂN TỰ ĐỘNG", 85, function(on) AUTO_EAT = on end)
-local EatInfo = InfoLabel(MainPage, "Apple, Cake, Pizza, Bamboo\nĂn khi máu dưới 100", 125, 35)
-local EAT_IDLE_TEXT = "Apple, Cake, Pizza, Bamboo\nĂn khi máu dưới " .. EAT_BELOW
+local EatInfo = InfoLabel(MainPage, "Apple, Cake, Pizza, Bamboo\nĂn khi máu dưới " .. HP_CAP, 125, 35)
+local EAT_IDLE_TEXT = "Apple, Cake, Pizza, Bamboo\nĂn khi máu dưới " .. HP_CAP
 
 local function SetEatInfo(text)
 	if EatInfo.Text ~= text then EatInfo.Text = text end
@@ -630,7 +632,7 @@ task.spawn(function()
 	local previous, eatingHum -- công cụ đang cầm trước khi ăn
 	while Gui.Parent do
 		local needEat = AUTO_EAT and Alive()
-			and Humanoid.Health < EAT_BELOW and Humanoid.Health > EAT_SKIP
+			and Humanoid.Health < math.min(Humanoid.MaxHealth, HP_CAP) and Humanoid.Health > EAT_SKIP
 		local food = needEat and FindFood()
 
 		if food then
@@ -672,6 +674,33 @@ task.spawn(function()
 			end
 		end
 		task.wait(AUTO_EAT and EAT_DELAY or 0.25)
+	end
+end)
+
+-- THEO DÕI MÁU: mặc định 100, tối đa 125; phát hiện máu tăng/giảm
+--==================================================
+local hpLastHum, hpLast
+
+task.spawn(function()
+	while Gui.Parent do
+		local hum = Alive() and Humanoid
+		if hum then
+			if hum ~= hpLastHum then
+				-- nhân vật mới (hồi sinh): đặt lại mức tối đa về 100
+				pcall(function() hum.MaxHealth = HP_DEFAULT end)
+				hpLastHum, hpLast = hum, hum.Health
+			end
+			local now = hum.Health
+			if now < hpLast then
+				-- máu vừa giảm
+				SetEatInfo(string.format("Mất %d máu\nMáu: %d/%d", math.floor(hpLast - now), math.floor(now), math.min(math.floor(hum.MaxHealth), HP_CAP)))
+			elseif now > hpLast then
+				-- máu vừa tăng
+				SetEatInfo(string.format("Hồi %d máu\nMáu: %d/%d", math.floor(now - hpLast), math.floor(now), math.min(math.floor(hum.MaxHealth), HP_CAP)))
+			end
+			hpLast = now
+		end
+		task.wait(0.1)
 	end
 end)
 
@@ -878,46 +907,18 @@ RunService.RenderStepped:Connect(function()
 end)
 
 --==================================================
--- SPEED BOOST: MỖI 0.8s LƯỚT 5 STUD BẰNG VẬN TỐC
+-- SPEED BOOST: MỖI 0.4s LƯỚT 8 STUD BẰNG VẬN TỐC
 --==================================================
-
-local SmallSpeed = Instance.new("TextButton")
-SmallSpeed.Name = "SpeedSmallButton"
-SmallSpeed.Size = UDim2.fromOffset(58,58)
-SmallSpeed.Position = UDim2.new(0.5,-29,0.60,0)
-SmallSpeed.BackgroundColor3 = Color3.fromRGB(0,170,255)
-SmallSpeed.Text = "SPEED"
-SmallSpeed.TextColor3 = Color3.new(1,1,1)
-SmallSpeed.TextSize = 11
-SmallSpeed.Font = Enum.Font.GothamBold
-SmallSpeed.BorderSizePixel = 0
-SmallSpeed.Active = true
-SmallSpeed.Visible = false
-SmallSpeed.ZIndex = 1000
-SmallSpeed.Parent = Gui
-
-local SmallSpeedCorner = Instance.new("UICorner")
-SmallSpeedCorner.CornerRadius = UDim.new(0,14)
-SmallSpeedCorner.Parent = SmallSpeed
-
-local SmallSpeedStroke = Instance.new("UIStroke")
-SmallSpeedStroke.Thickness = 2
-SmallSpeedStroke.Color = Color3.new(1,1,1)
-SmallSpeedStroke.Parent = SmallSpeed
 
 local SetSpeed = Toggle(SpeedPage, "SPEED BOOST", 45, function(on)
 	SPEED_BOOST = on
-	SmallSpeed.Visible = on
 	if not on then DashLeft = 0 end
 end)
-SmallSpeed.MouseButton1Click:Connect(function()
-	SetSpeed(not SPEED_BOOST)
-end)
-InfoLabel(SpeedPage, "Mỗi 0.8 giây lướt 5 stud về phía trước\nNút nhỏ sẽ xuất hiện khi SPEED bật", 85, 35)
+InfoLabel(SpeedPage, "Khi nhân vật đang di chuyển, mỗi 0.4 giây lướt 8 stud về phía trước bằng vận tốc", 85, 35)
 
 task.spawn(function()
 	while Gui.Parent do
-		if SPEED_BOOST and Alive() then
+		if SPEED_BOOST and Alive() and Humanoid.MoveDirection.Magnitude > 0.05 and not Humanoid.Sit then
 			local look = Root.CFrame.LookVector
 			local flat = Vector3.new(look.X, 0, look.Z)
 			if flat.Magnitude > 0.001 then
@@ -1055,8 +1056,27 @@ local function IsInside(gui, pos)
 	return pos.X >= p.X and pos.X <= p.X + s.X and pos.Y >= p.Y and pos.Y <= p.Y + s.Y
 end
 
+local function StopTestCamera()
+	pcall(function() RunService:UnbindFromRenderStep("MobileCamera3D") end)
+
+	local cam = workspace.CurrentCamera
+	if not cam then return end
+
+	-- lấy Humanoid mới nhất (biến Humanoid có thể đã cũ sau khi respawn)
+	local char = LP.Character
+	local hum = (Humanoid and Humanoid.Parent and Humanoid) or (char and char:FindFirstChildOfClass("Humanoid"))
+
+	cam.FieldOfView = OldFov or 70
+	cam.CameraType = Enum.CameraType.Custom
+	if hum then cam.CameraSubject = hum end
+end
+
+local FollowToken = 0
+
 local function SetTestCamera(on)
 	TEST_CAMERA = on
+	FollowToken += 1
+	local myToken = FollowToken
 	table.clear(Touches)
 	PinchPrevious = nil
 
@@ -1065,20 +1085,48 @@ local function SetTestCamera(on)
 		if Root then
 			Focus = Root.Position + Vector3.new(0, 2, 0)
 		end
-		OldFov = cam.FieldOfView
-		cam.FieldOfView = 70
+		OldFov = cam and cam.FieldOfView or 70
+
+		-- CHỈ xoá camera workspace khi BẬT: tạo camera mới rồi xoá camera cũ
+		local oldCam = workspace.CurrentCamera
+		local newCam = Instance.new("Camera")
+		newCam.Name = "Camera"
+		newCam.FieldOfView = 70
+		if oldCam then newCam.CFrame = oldCam.CFrame end
+		newCam.Parent = workspace
+		workspace.CurrentCamera = newCam
+		if oldCam and oldCam ~= newCam then
+			pcall(function() oldCam:Destroy() end)
+		end
 
 		RunService:BindToRenderStep("MobileCamera3D", Enum.RenderPriority.Camera.Value + 1, function()
+			-- tự gỡ nếu đã tắt, tránh camera bị kẹt
+			if not TEST_CAMERA then
+				pcall(function() RunService:UnbindFromRenderStep("MobileCamera3D") end)
+				return
+			end
 			local c = workspace.CurrentCamera
 			c.CameraType = Enum.CameraType.Scriptable
 			local offset = CFrame.fromOrientation(Pitch, Yaw, 0):VectorToWorldSpace(Vector3.new(0, 0, Distance))
 			c.CFrame = CFrame.lookAt(Focus + offset, Focus)
 		end)
+
+		-- luôn đi theo nhân vật, cập nhật mỗi 0.1 giây
+		task.spawn(function()
+			while TEST_CAMERA and FollowToken == myToken and Gui.Parent do
+				if Root and Root.Parent then
+					Focus = Root.Position + Vector3.new(0, 2, 0)
+				end
+				task.wait(0.1)
+			end
+		end)
 	else
-		RunService:UnbindFromRenderStep("MobileCamera3D")
-		cam.FieldOfView = OldFov or 70
-		cam.CameraSubject = Humanoid
-		cam.CameraType = Enum.CameraType.Custom
+		StopTestCamera()
+		-- khôi phục lại lần nữa sau 1 khung hình phòng khi script camera của game ghi đè
+		task.defer(StopTestCamera)
+		task.delay(0.2, function()
+			if not TEST_CAMERA then StopTestCamera() end
+		end)
 	end
 end
 
@@ -1101,7 +1149,7 @@ end
 UIS.TouchStarted:Connect(function(input, processed)
 	if not TEST_CAMERA or processed then return end
 	if IsInside(Main, input.Position) or IsInside(Show, input.Position)
-		or IsInside(SmallSpeed, input.Position) or IsInside(SmallDash, input.Position) then return end
+		or IsInside(SmallDash, input.Position) then return end
 	Touches[input] = input.Position
 	PinchPrevious = Pinch()
 end)
@@ -1137,11 +1185,16 @@ Toggle(MiscPage, "TEST CAMERA", 45, SetTestCamera)
 --==================================================
 
 local BrightValues = {
-	Brightness = 3,
+	Brightness = 1.5,
 	ClockTime = 14,
 	GlobalShadows = false,
-	Ambient = Color3.fromRGB(180, 180, 180),
-	OutdoorAmbient = Color3.fromRGB(180, 180, 180)
+	ExposureCompensation = 1,
+	Ambient = Color3.fromRGB(255, 255, 255),
+	OutdoorAmbient = Color3.fromRGB(255, 255, 255),
+	ColorShift_Top = Color3.fromRGB(255, 255, 255),
+	ColorShift_Bottom = Color3.fromRGB(255, 255, 255),
+	EnvironmentDiffuseScale = 1,
+	EnvironmentSpecularScale = 1
 }
 local BrightBackup, FogBackup = {}, {}
 
@@ -1162,26 +1215,79 @@ local function Restore(backup)
 	table.clear(backup)
 end
 
+local BrightFx, BrightLight
+
 local function ApplyBright()
 	for property, value in pairs(BrightValues) do
-		Override(BrightBackup, Lighting, property, value)
+		pcall(Override, BrightBackup, Lighting, property, value)
+	end
+
+	-- làm sáng các hiệu ứng màu của game (thường làm map tối/xám)
+	for _, obj in ipairs(Lighting:GetDescendants()) do
+		if obj:IsA("ColorCorrectionEffect") and obj ~= BrightFx then
+			Override(BrightBackup, obj, "Brightness", 0.1)
+			Override(BrightBackup, obj, "Contrast", 0)
+		end
+	end
+
+	-- hiệu ứng tăng sáng riêng
+	if not BrightFx or not BrightFx.Parent then
+		BrightFx = Instance.new("ColorCorrectionEffect")
+		BrightFx.Name = "TribeBright"
+		BrightFx.Brightness = 0.15
+		BrightFx.Contrast = 0.1
+		BrightFx.Saturation = 0.1
+		BrightFx.Parent = Lighting
+	end
+
+	-- đèn quanh người chơi để chỗ hầm/hang/trong nhà cũng sáng
+	local char = LP and LP.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if root and (not BrightLight or BrightLight.Parent ~= root) then
+		if BrightLight then BrightLight:Destroy() end
+		BrightLight = Instance.new("PointLight")
+		BrightLight.Name = "TribeBrightLight"
+		BrightLight.Brightness = 0
+		BrightLight.Range = 60
+		BrightLight.Shadows = false
+		BrightLight.Parent = root
 	end
 end
 
-local function ApplyNoFog()
-	Override(FogBackup, Lighting, "FogStart", 100000)
-	Override(FogBackup, Lighting, "FogEnd", 100000)
-	for _, obj in ipairs(Lighting:GetChildren()) do
+local function RemoveBright()
+	Restore(BrightBackup)
+	if BrightFx then BrightFx:Destroy() BrightFx = nil end
+	if BrightLight then BrightLight:Destroy() BrightLight = nil end
+end
+
+local function ClearFogIn(root)
+	if not root then return end
+	for _, obj in ipairs(root:GetDescendants()) do
 		if obj:IsA("Atmosphere") then
 			Override(FogBackup, obj, "Density", 0)
 			Override(FogBackup, obj, "Haze", 0)
+			Override(FogBackup, obj, "Glare", 0)
+		elseif obj:IsA("BlurEffect") then
+			Override(FogBackup, obj, "Size", 0)
+		elseif obj:IsA("DepthOfFieldEffect") then
+			Override(FogBackup, obj, "FarIntensity", 0)
+			Override(FogBackup, obj, "NearIntensity", 0)
 		end
 	end
 end
 
+local function ApplyNoFog()
+	Override(FogBackup, Lighting, "FogStart", 1e8)
+	Override(FogBackup, Lighting, "FogEnd", 1e8)
+	-- Atmosphere / blur / depth-of-field ở mọi nơi (Lighting, Terrain, Camera)
+	ClearFogIn(Lighting)
+	ClearFogIn(workspace.CurrentCamera)
+	ClearFogIn(workspace:FindFirstChildOfClass("Terrain"))
+end
+
 Toggle(MiscPage, "FULL BRIGHTNESS", 85, function(on)
 	FULL_BRIGHT = on
-	if on then ApplyBright() else Restore(BrightBackup) end
+	if on then ApplyBright() else RemoveBright() end
 end)
 
 Toggle(MiscPage, "NO FOG", 125, function(on)
@@ -1301,7 +1407,6 @@ end
 
 Drag(Main)
 Drag(Show)
-Drag(SmallSpeed)
 Drag(SmallDash)
 
 OpenTab("MAIN")
