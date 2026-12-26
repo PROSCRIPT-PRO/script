@@ -1489,20 +1489,35 @@ do
 		end
 	end
 
-	-- Chém bằng vũ khí đang cầm, không giả lập phím
-	local Weapon
+	-- E là phím bật/tắt tự động chém của game: chỉ bấm khi cần
+	local CHECK_DELAY, NO_SWING_TIME = 15, 3
+	local ChopOn = false
 
-	local function Swing()
-		local tool = Character:FindFirstChildOfClass("Tool")
-		if tool and not IsFood(tool) then
-			Weapon = tool
-		elseif not tool and Weapon and Weapon.Parent == LP:FindFirstChildOfClass("Backpack") then
-			Humanoid:EquipTool(Weapon)
-			tool = Weapon
-		end
-		if tool == Weapon and tool then
-			tool:Activate()
-			return true
+	local function PressE()
+		-- Đang gõ chat thì không bấm
+		if game:GetService("UserInputService"):GetFocusedTextBox() then return false end
+		task.spawn(function()
+			local ok, err = pcall(function()
+				local input = game:GetService("VirtualInputManager")
+				input:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+				task.wait(0.1)
+				input:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+			end)
+			if not ok then LastError = "Không bấm được E: " .. tostring(err):sub(-40) end
+		end)
+		return true
+	end
+
+	-- Kiểm tra đang chém qua hoạt ảnh
+	local function IsSwinging()
+		local animator = Humanoid:FindFirstChildOfClass("Animator")
+		if not animator then return false end
+		for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+			local name = track.Name:lower()
+			if track.Priority.Name:find("Action") or name:find("swing") or name:find("slash")
+				or name:find("attack") or name:find("chop") then
+				return true
+			end
 		end
 		return false
 	end
@@ -1527,6 +1542,12 @@ do
 		RunService:UnbindFromRenderStep(AIM_BIND)
 		ReleaseAim()
 		LastError = nil
+		if on then
+			ChopOn = PressE() -- bật tự động chém
+		elseif ChopOn then
+			PressE() -- tắt tự động chém
+			ChopOn = false
+		end
 		if not on then
 			Status.Text = ""
 			if Alive() then Humanoid:MoveTo(Root.Position) end
@@ -1581,6 +1602,7 @@ do
 			local lastPos
 			local lastModel, lastDistance
 			local lastRespawn = 0
+			local startedAt, lastSwing = os.clock(), os.clock()
 			while enabled and token == myToken and Gui.Parent do
 				if Alive() then
 					-- Con đang đuổi đã chết khi ở gần thì tính là đã giết
@@ -1614,15 +1636,20 @@ do
 						end
 					end
 				end
-				-- Ở gần mục tiêu và không ăn thì chém
-				local noWeapon = false
-				if not IsEating and Alive() and TargetPart and TargetPart.Parent
-					and (TargetPart.Position - Root.Position).Magnitude <= AIM_RANGE then
-					noWeapon = not Swing()
+				-- Sau 15 giây: ở gần mục tiêu mà 3 giây không chém thì bấm E
+				local now = os.clock()
+				local near = not IsEating and Alive() and TargetPart and TargetPart.Parent
+					and (TargetPart.Position - Root.Position).Magnitude <= AIM_RANGE
+				if not near or now - startedAt < CHECK_DELAY or IsSwinging() then
+					lastSwing = now
+				elseif now - lastSwing >= NO_SWING_TIME and PressE() then
+					lastSwing = now
+					ChopOn = true
 				end
 
 				if not Alive() then
 					TargetPart, lastModel, lastPos = nil, nil, nil
+					ChopOn = false -- chết thì game tắt tự động chém
 					Status.Text = "Đã chết, đang hồi sinh..."
 					if os.clock() - lastRespawn >= 1 then
 						lastRespawn = os.clock()
@@ -1634,8 +1661,6 @@ do
 					lastPos = nil
 					Status.Text = "Đang ăn, tạm dừng farm"
 				end
-
-				if noWeapon then Status.Text = "Hãy cầm vũ khí" end
 
 				if LastError then Status.Text = "LỖI: " .. LastError end
 				task.wait(INTERVAL)
