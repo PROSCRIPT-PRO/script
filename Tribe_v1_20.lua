@@ -1280,6 +1280,18 @@ do
 	local FIRST, LAST = {"cow", "fox", "quack"}, {"scorpion", "polarbear", "wolf"}
 	local KILLS_NEEDED, KILL_RANGE = 6, 15
 	local Kills = 0
+	-- Đánh con mạnh thất bại MAX_FAILS lần thì quay về danh sách thường
+	local MAX_FAILS, FIGHT_LIMIT, SKIP_TIME = 1, 30, 120
+	local Fails, FightTime, SkipUntil = 0, 0, 0
+
+	local function Failed()
+		Fails += 1
+		FightTime = 0
+		if Fails >= MAX_FAILS then
+			Fails, Kills = 0, 0
+			SkipUntil = os.clock() + SKIP_TIME
+		end
+	end
 	local STOP_DISTANCE, INTERVAL = 5, 0.3
 	local WOLF_RANGE = 25
 	local SPEED = 19 -- vận tốc (stud/giây), không phải WalkSpeed
@@ -1412,6 +1424,11 @@ do
 			end
 		end
 
+		-- Đang né nhóm mạnh
+		if os.clock() < SkipUntil then
+			last, wolf = nil, nil
+		end
+
 		local pick, dist
 		if wolf and wolfDist <= WOLF_RANGE then
 			pick, dist = wolf, wolfDist
@@ -1534,6 +1551,7 @@ do
 		table.clear(Npcs)
 		TargetPart = nil
 		Kills = 0
+		Fails, FightTime, SkipUntil = 0, 0, 0
 		if Mover then
 			Mover:Disconnect()
 			Mover = nil
@@ -1613,10 +1631,15 @@ do
 						elseif Kills >= KILLS_NEEDED then
 							Kills = 0 -- xong một con mạnh, đếm lại
 						end
+						if not Matches(lastModel.Name, FIRST) then
+							Fails = 0
+						end
+						FightTime = 0
 						Npcs[lastModel] = nil
 					end
 
 					local model, part, dist = FindTarget()
+					if model ~= lastModel then FightTime = 0 end
 					lastModel, lastDistance = model, dist
 					TargetPart = part
 					if not model then
@@ -1647,7 +1670,17 @@ do
 					ChopOn = true
 				end
 
+				-- Ở gần con mạnh quá lâu mà nó không chết = 1 lần thất bại
+				if near and lastModel and not Matches(lastModel.Name, FIRST) then
+					FightTime += INTERVAL
+					if FightTime >= FIGHT_LIMIT then Failed() end
+				end
+
 				if not Alive() then
+					-- Chết khi đang đánh con mạnh cũng là 1 lần thất bại
+					if lastModel and not Matches(lastModel.Name, FIRST) and lastDistance <= WOLF_RANGE then
+						Failed()
+					end
 					TargetPart, lastModel, lastPos = nil, nil, nil
 					ChopOn = false -- chết thì game tắt tự động chém
 					Status.Text = "Đã chết, đang hồi sinh..."
@@ -2065,4 +2098,4 @@ for _, item in ipairs(Gui:GetDescendants()) do
     AddButtonMotion(item)
 end
 
-print("[TRIBE V1.18] Loaded")
+print("[TRIBE V1.20] Loaded")
