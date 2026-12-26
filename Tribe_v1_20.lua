@@ -693,12 +693,16 @@ local function UseFood(food)
 	end
 end
 
+local IsEating = false -- AUTO FARM đọc biến này để tạm dừng
+local FarmOn = false
+
 task.spawn(function()
 	local previous, eatingHum
 	while Gui.Parent do
 		local needEat = AUTO_EAT and Alive()
 			and Humanoid.Health < math.min(Humanoid.MaxHealth, HP_CAP) and Humanoid.Health > EAT_SKIP
 		local food = needEat and FindFood()
+		IsEating = food and true or false
 
 		if food then
 			local hum = Humanoid
@@ -1278,7 +1282,7 @@ do
 	local Kills = 0
 	local STOP_DISTANCE, INTERVAL = 5, 0.3
 	local WOLF_RANGE = 25
-	local SPEED = 18.5 -- vận tốc (stud/giây), không phải WalkSpeed
+	local SPEED = 19 -- vận tốc (stud/giây), không phải WalkSpeed
 	local TargetPart
 	local Mover
 	local Pusher, LastError
@@ -1433,7 +1437,7 @@ do
 
 	local function AimTarget()
 		local part = TargetPart
-		if not (part and part.Parent and Alive())
+		if IsEating or not (part and part.Parent and Alive())
 			or (part.Position - Root.Position).Magnitude > AIM_RANGE then
 			ReleaseAim() -- còn xa thì camera tự do
 			return
@@ -1460,24 +1464,16 @@ do
 	end
 
 	local function Click(label)
-		local VIM = game:GetService("VirtualInputManager")
 		local button = label
 		while button and not button:IsA("GuiButton") do
 			button = button.Parent
 		end
-		if button and firesignal then
-			pcall(firesignal, button.Activated)
-			pcall(firesignal, button.MouseButton1Click)
-		end
-		local target = button or label
-		local pos = target.AbsolutePosition + target.AbsoluteSize / 2
-		local sg = target:FindFirstAncestorOfClass("ScreenGui")
-		if sg and not sg.IgnoreGuiInset then
-			pos += game:GetService("GuiService"):GetGuiInset()
-		end
-		VIM:SendMouseButtonEvent(pos.X, pos.Y, 0, true, game, 0)
-		task.wait(0.05)
-		VIM:SendMouseButtonEvent(pos.X, pos.Y, 0, false, game, 0)
+		assert(button, "Không thấy nút respawn")
+		assert(firesignal, "Trình chạy script không có firesignal")
+		firesignal(button.MouseButton1Down)
+		firesignal(button.MouseButton1Up)
+		firesignal(button.MouseButton1Click)
+		firesignal(button.Activated)
 	end
 
 	local function Respawn()
@@ -1493,23 +1489,26 @@ do
 		end
 	end
 
-	-- Giả lập bấm phím E một lần
-	local function PressE()
-		task.spawn(function()
-			local ok, err = pcall(function()
-				local input = game:GetService("VirtualInputManager")
-				input:SendKeyEvent(true, Enum.KeyCode.E, false, game)
-				task.wait(0.1)
-				input:SendKeyEvent(false, Enum.KeyCode.E, false, game)
-			end)
-			if not ok then
-				LastError = "Không bấm được E: " .. tostring(err):sub(-40)
-				Status.Text = LastError
-			end
-		end)
+	-- Chém bằng vũ khí đang cầm, không giả lập phím
+	local Weapon
+
+	local function Swing()
+		local tool = Character:FindFirstChildOfClass("Tool")
+		if tool and not IsFood(tool) then
+			Weapon = tool
+		elseif not tool and Weapon and Weapon.Parent == LP:FindFirstChildOfClass("Backpack") then
+			Humanoid:EquipTool(Weapon)
+			tool = Weapon
+		end
+		if tool == Weapon and tool then
+			tool:Activate()
+			return true
+		end
+		return false
 	end
 
 	Toggle(MainPage, "AUTO FARM", 45, function(on)
+		FarmOn = on
 		enabled = on
 		token += 1
 		local myToken = token
@@ -1528,7 +1527,6 @@ do
 		RunService:UnbindFromRenderStep(AIM_BIND)
 		ReleaseAim()
 		LastError = nil
-		PressE()
 		if not on then
 			Status.Text = ""
 			if Alive() then Humanoid:MoveTo(Root.Position) end
@@ -1538,8 +1536,12 @@ do
 		-- Đẩy theo vận tốc
 		local function Move()
 			local part = TargetPart
-			if not (part and part.Parent and Alive()) then
+			if IsEating or not (part and part.Parent and Alive()) then
 				StopPush()
+				if IsEating and Walking and Alive() then
+					Walking = false
+					Humanoid:MoveTo(Root.Position)
+				end
 				return
 			end
 			local offset = part.Position - Root.Position
@@ -1612,6 +1614,13 @@ do
 						end
 					end
 				end
+				-- Ở gần mục tiêu và không ăn thì chém
+				local noWeapon = false
+				if not IsEating and Alive() and TargetPart and TargetPart.Parent
+					and (TargetPart.Position - Root.Position).Magnitude <= AIM_RANGE then
+					noWeapon = not Swing()
+				end
+
 				if not Alive() then
 					TargetPart, lastModel, lastPos = nil, nil, nil
 					Status.Text = "Đã chết, đang hồi sinh..."
@@ -1620,6 +1629,13 @@ do
 						Respawn()
 					end
 				end
+
+				if IsEating then
+					lastPos = nil
+					Status.Text = "Đang ăn, tạm dừng farm"
+				end
+
+				if noWeapon then Status.Text = "Hãy cầm vũ khí" end
 
 				if LastError then Status.Text = "LỖI: " .. LastError end
 				task.wait(INTERVAL)
