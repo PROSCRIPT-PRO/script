@@ -1421,6 +1421,78 @@ do
 		if pick then return pick[1], pick[2], dist end
 	end
 
+	-- Aim: camera và nhân vật luôn hướng vào mục tiêu
+	local AIM_BIND = "TribeAutoFarmAim"
+	local Turned = false
+	local AIM_RANGE = 10 -- chỉ aim khi đến gần
+
+	local function ReleaseAim()
+		if Turned and Humanoid then Humanoid.AutoRotate = true end
+		Turned = false
+	end
+
+	local function AimTarget()
+		local part = TargetPart
+		if not (part and part.Parent and Alive())
+			or (part.Position - Root.Position).Magnitude > AIM_RANGE then
+			ReleaseAim() -- còn xa thì camera tự do
+			return
+		end
+		local cam = workspace.CurrentCamera
+		cam.CFrame = CFrame.lookAt(cam.CFrame.Position, part.Position)
+
+		local flat = Vector3.new(part.Position.X, Root.Position.Y, part.Position.Z)
+		if (flat - Root.Position).Magnitude > 0.1 and not Humanoid.Sit then
+			Humanoid.AutoRotate = false
+			Turned = true
+			Root.CFrame = CFrame.lookAt(Root.Position, flat)
+		end
+	end
+
+	-- AUTO RESPAWN: tìm chữ "respawn" trên màn hình rồi bấm
+	local function IsShown(obj, gui)
+		while obj and obj ~= gui do
+			if obj:IsA("GuiObject") and not obj.Visible then return false end
+			if obj:IsA("ScreenGui") and not obj.Enabled then return false end
+			obj = obj.Parent
+		end
+		return true
+	end
+
+	local function Click(label)
+		local VIM = game:GetService("VirtualInputManager")
+		local button = label
+		while button and not button:IsA("GuiButton") do
+			button = button.Parent
+		end
+		if button and firesignal then
+			pcall(firesignal, button.Activated)
+			pcall(firesignal, button.MouseButton1Click)
+		end
+		local target = button or label
+		local pos = target.AbsolutePosition + target.AbsoluteSize / 2
+		local sg = target:FindFirstAncestorOfClass("ScreenGui")
+		if sg and not sg.IgnoreGuiInset then
+			pos += game:GetService("GuiService"):GetGuiInset()
+		end
+		VIM:SendMouseButtonEvent(pos.X, pos.Y, 0, true, game, 0)
+		task.wait(0.05)
+		VIM:SendMouseButtonEvent(pos.X, pos.Y, 0, false, game, 0)
+	end
+
+	local function Respawn()
+		local gui = Players.LocalPlayer:FindFirstChild("PlayerGui")
+		if not gui then return end
+		for _, v in ipairs(gui:GetDescendants()) do
+			if (v:IsA("TextLabel") or v:IsA("TextButton"))
+				and v.Text:lower():find("respawn") and IsShown(v, gui) then
+				local ok, err = pcall(Click, v)
+				if not ok then LastError = tostring(err):sub(-60) end
+				break
+			end
+		end
+	end
+
 	-- Giả lập bấm phím E một lần
 	local function PressE()
 		task.spawn(function()
@@ -1453,6 +1525,8 @@ do
 			Mover = nil
 		end
 		StopPush()
+		RunService:UnbindFromRenderStep(AIM_BIND)
+		ReleaseAim()
 		LastError = nil
 		PressE()
 		if not on then
@@ -1490,6 +1564,9 @@ do
 			if not ok then LastError = tostring(err):sub(-60) end
 		end)
 
+		-- Chạy sau camera mặc định để không bị ghi đè
+		RunService:BindToRenderStep(AIM_BIND, Enum.RenderPriority.Camera.Value + 1, AimTarget)
+
 		Status.Text = "Đang quét..."
 		Added = workspace.DescendantAdded:Connect(Add)
 		task.spawn(function()
@@ -1501,6 +1578,7 @@ do
 
 			local lastPos
 			local lastModel, lastDistance
+			local lastRespawn = 0
 			while enabled and token == myToken and Gui.Parent do
 				if Alive() then
 					-- Con đang đuổi đã chết khi ở gần thì tính là đã giết
@@ -1534,6 +1612,15 @@ do
 						end
 					end
 				end
+				if not Alive() then
+					TargetPart, lastModel, lastPos = nil, nil, nil
+					Status.Text = "Đã chết, đang hồi sinh..."
+					if os.clock() - lastRespawn >= 1 then
+						lastRespawn = os.clock()
+						Respawn()
+					end
+				end
+
 				if LastError then Status.Text = "LỖI: " .. LastError end
 				task.wait(INTERVAL)
 			end
@@ -1545,6 +1632,8 @@ do
 		enabled = false
 		if Mover then Mover:Disconnect() end
 		if Pusher then Pusher:Destroy() end
+		RunService:UnbindFromRenderStep(AIM_BIND)
+		ReleaseAim()
 	end)
 end
 
